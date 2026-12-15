@@ -1,7 +1,45 @@
 import { useEffect, useRef, useState } from "react"
 import { useParams, useLocation } from "react-router"
-
+import "./css/MeetingRoom.css"
 import { Device } from "mediasoup-client"
+
+
+
+function Options({ socket, locationParamas, meetingCode, remoteStreamHandler, MuteHandler, muteAllValue }) {
+    const [muteAudio, setMuteAudio] = useState(false)
+    const [muteVideo, setMuteVideo] = useState(false)
+
+    function MuteAudio() {
+        setMuteAudio(prev => prev === false ? setMuteAudio(true) : setMuteAudio(false))
+
+
+        socket.send(JSON.stringify({ type: "muteMyProducersAudio", meeting_code: meetingCode, user_id: locationParamas.state.user_id, muteValue: !muteAudio }))
+    }
+
+
+    function MuteVideo() {
+        setMuteVideo(prev => prev === false ? setMuteVideo(true) : setMuteVideo(false))
+
+
+        socket.send(JSON.stringify({ type: "muteMyProducersVideo", meeting_code: meetingCode, user_id: locationParamas.state.user_id, muteValue: !muteAudio }))
+    }
+
+    function MuteAll() {
+        MuteHandler(prev => !prev);
+
+    }
+
+
+
+    return (
+        <div>
+            <button className="button" onClick={MuteAll}>{muteAllValue === false ? "Mute all" : "Unmute All"}</button>
+            <button className="button" onClick={MuteAudio}>{muteAudio === false ? "Mute Audio" : "Unmute Audio"}</button>
+            <button className="button" onClick={MuteVideo}>{muteVideo === false ? "Disable Video" : "Enable Video"}</button>
+            <button className="button">Leave Call</button>
+        </div>
+    )
+}
 
 
 export default function MeetingVideo() {
@@ -22,6 +60,7 @@ export default function MeetingVideo() {
 
     const [remoteStreams, setRemoteStreams] = useState([])
     const remotestreamREF = useRef(new Map())
+    const [muteAll, setMuteAll] = useState(false)
 
     async function setupClient() {
         const response = await fetch(`/api/getTransportInfo/${meeting_code}`, {
@@ -89,12 +128,12 @@ export default function MeetingVideo() {
         console.log("RECEIVE TRANSPORT:", receiveTransport.id);
 
         sendTransport.on("connectionstatechange", state => {
-    console.log("SEND TRANSPORT STATE:", state);
-});
+            console.log("SEND TRANSPORT STATE:", state);
+        });
 
-receiveTransport.on("connectionstatechange", state => {
-    console.log("RECEIVE TRANSPORT STATE:", state);
-});
+        receiveTransport.on("connectionstatechange", state => {
+            console.log("RECEIVE TRANSPORT STATE:", state);
+        });
 
 
 
@@ -193,6 +232,7 @@ receiveTransport.on("connectionstatechange", state => {
 
                 if (!stream) {
                     stream = new MediaStream()
+
                     remotestreamREF.current.set(Data.userId, stream)
                 }
 
@@ -286,9 +326,22 @@ receiveTransport.on("connectionstatechange", state => {
                             el.srcObject = user.stream;
                         }
 
+                        el.muted = muteAll
+                        el.srcObject.getVideoTracks().forEach((track) => {
+                            if (track.kind === "audio") {
+                                track.enabled = !muteAll;
+                            }
+                        })
+
                     }}
                 />
             ))}
+
+            <Options socket={websocketREF.current} locationParamas={Location} meetingCode={meeting_code} remoteStreamHandler={setRemoteStreams} MuteHandler={setMuteAll} muteAllValue={muteAll} />
+
         </div>
     )
 }
+
+
+

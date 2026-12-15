@@ -29,7 +29,8 @@ export default function setupWebsocketServer(server) {
                 if (!Meeting) { return }
 
                 const User = Meetings.get(Data.meeting_code).Users.find(user => user["user_id"] === Data.user_id)
-                console.log(User)
+
+
                 if (!User) { return }
 
                 User.socket = ws
@@ -85,6 +86,7 @@ export default function setupWebsocketServer(server) {
 
                     })
 
+
                     User.socket = ws
                     User.deviceCap = Data.deviceParameters
                     User.producers.set(producer.id, producer)
@@ -119,16 +121,6 @@ export default function setupWebsocketServer(server) {
                     for (const [producerId, producer] of user.producers) {
 
 
-                        console.log("CONSUME CHECK:", {
-    producerId,
-    producerClosed: producer.closed,
-    producerPaused: producer.paused,
-    receiverTransportClosed: currentUser.myReceiverTransport.closed,
-    canConsume: Meetings.get(Data.meeting_code).Router.canConsume({
-        producerId,
-        rtpCapabilities: currentUser.deviceCap
-    })
-});
 
 
 
@@ -166,7 +158,8 @@ export default function setupWebsocketServer(server) {
                             id: consumer.id,
                             producerId: consumer.producerId,
                             kind: consumer.kind,
-                            rtpParameters: consumer.rtpParameters
+                            rtpParameters: consumer.rtpParameters,
+                            username: user["name"]
                         }));
 
                     }
@@ -201,7 +194,8 @@ export default function setupWebsocketServer(server) {
                             id: myConsumer.id,
                             producerId: myConsumer.producerId,
                             kind: myConsumer.kind,
-                            rtpParameters: myConsumer.rtpParameters
+                            rtpParameters: myConsumer.rtpParameters,
+                            username: user["name"]
                         }));
                     }
                 }
@@ -231,6 +225,64 @@ export default function setupWebsocketServer(server) {
                 await consumer.consumer.resume();
 
                 console.log("Server consumer paused:", consumer.consumer.paused);
+            }
+
+            if (Data.type == "muteMyProducersAudio") {
+
+                const ExistingMeeting = Meetings.has(Data.meeting_code)
+
+                if (!ExistingMeeting) { return }
+
+
+                const User = Meetings.get(Data.meeting_code).Users.find(user => user["socket"] === ws)
+                const otherUsers = Meetings.get(Data.meeting_code).Users.filter(user => user["socket"] !== ws)
+
+                if (!User) { return }
+
+
+                        for (const [producerId, producer] of User.producers) {
+
+                            
+                            if (producer.kind !== "audio") continue;
+
+                            if (producer.paused === true) {
+                                console.log("unmute")
+                                await producer.resume();
+                            } else {
+                                console.log("mute")
+                                await producer.pause();
+                            }
+                        }
+            }
+
+
+            
+            if (Data.type == "muteMyProducersVideo") {
+
+                const ExistingMeeting = Meetings.has(Data.meeting_code)
+
+                if (!ExistingMeeting) { return }
+
+
+                const User = Meetings.get(Data.meeting_code).Users.find(user => user["socket"] === ws)
+                const otherUsers = Meetings.get(Data.meeting_code).Users.filter(user => user["socket"] !== ws)
+
+                if (!User) { return }
+
+
+                        for (const [producerId, producer] of User.producers) {
+
+                            
+                            if (producer.kind !== "video") continue;
+
+                            if (producer.paused === true) {
+                                console.log("unmute")
+                                await producer.resume();
+                            } else {
+                                console.log("mute")
+                                await producer.pause();
+                            }
+                        }
             }
 
         })
