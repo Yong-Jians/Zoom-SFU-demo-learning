@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from "react"
-import { useParams, useLocation } from "react-router"
+import { useParams, useLocation, useNavigate } from "react-router"
 import "./css/MeetingRoom.css"
 import { Device } from "mediasoup-client"
 
 
 
 function Options({ socket, locationParamas, meetingCode, remoteStreamHandler, MuteHandler, muteAllValue }) {
+    const navigate = useNavigate()
     const [muteAudio, setMuteAudio] = useState(false)
     const [muteVideo, setMuteVideo] = useState(false)
 
+
     function MuteAudio() {
-        setMuteAudio(prev => prev === false ? setMuteAudio(true) : setMuteAudio(false))
+        setMuteAudio(prev => !prev)
 
 
         socket.send(JSON.stringify({ type: "muteMyProducersAudio", meeting_code: meetingCode, user_id: locationParamas.state.user_id, muteValue: !muteAudio }))
@@ -18,7 +20,7 @@ function Options({ socket, locationParamas, meetingCode, remoteStreamHandler, Mu
 
 
     function MuteVideo() {
-        setMuteVideo(prev => prev === false ? setMuteVideo(true) : setMuteVideo(false))
+        setMuteVideo(prev => !prev)
 
 
         socket.send(JSON.stringify({ type: "muteMyProducersVideo", meeting_code: meetingCode, user_id: locationParamas.state.user_id, muteValue: !muteAudio }))
@@ -29,6 +31,12 @@ function Options({ socket, locationParamas, meetingCode, remoteStreamHandler, Mu
 
     }
 
+    function LeaveCall() {
+        socket.send(JSON.stringify({ type: "leaveCall", meeting_code: meetingCode, user_id: locationParamas.state.user_id }))
+
+        navigate("/")
+    }
+
 
 
     return (
@@ -36,7 +44,30 @@ function Options({ socket, locationParamas, meetingCode, remoteStreamHandler, Mu
             <button className="button" onClick={MuteAll}>{muteAllValue === false ? "Mute all" : "Unmute All"}</button>
             <button className="button" onClick={MuteAudio}>{muteAudio === false ? "Mute Audio" : "Unmute Audio"}</button>
             <button className="button" onClick={MuteVideo}>{muteVideo === false ? "Disable Video" : "Enable Video"}</button>
-            <button className="button">Leave Call</button>
+            <button className="button" onClick={LeaveCall}>Leave Call</button>
+        </div>
+    )
+}
+
+
+function VideoQualityOptions({socket,meetingCode}) {
+    const [quality,setQuality] = useState("")
+
+    function QualityHandler(e) {
+        setQuality(e.target.Value)
+
+        socket.send(JSON.stringify({type : "ChangeVideoQuality",meetingCode : meetingCode ,quality : e.target.value}))
+
+    }
+
+    return (
+        <div>
+            <label>Video Quality:</label>
+            <select id="VideoQuality" name="VideoQuality" onChange={QualityHandler} value={quality}>
+                <option value="Low" >Low</option>
+                <option value="Medium" >Medium</option>
+                <option value="High"  >High</option>
+            </select>
         </div>
     )
 }
@@ -105,7 +136,8 @@ export default function MeetingVideo() {
 
 
         const localStream = await navigator.mediaDevices.getUserMedia({
-            video: true, audio: true
+            video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: true
         })
         localstreamREF.current.srcObject = localStream
 
@@ -152,7 +184,12 @@ export default function MeetingVideo() {
 
 
         const videoProducer = await sendTransport.produce({
-            track: videoTrack
+            track: videoTrack,
+            encodings: [
+                { rid: "r0", scaleResolutionDownBy: 4, maxBitrate: 100_000, scalabilityMode: "L1T3", maxFramerate: 30 },
+                { rid: "r1", scaleResolutionDownBy: 2, maxBitrate: 500_000, scalabilityMode: "L1T3", maxFramerate: 30 },
+                { rid: "r2", scaleResolutionDownBy: 1, maxBitrate: 2_500_000, scalabilityMode: "L1T3", maxFramerate: 60 }
+            ]
         })
 
         const audioProducer = await sendTransport.produce({
@@ -186,6 +223,19 @@ export default function MeetingVideo() {
 
         websocket.addEventListener("message", async (e) => {
             const Data = JSON.parse(e.data)
+
+            if (Data.type == "onUserLeave") {
+                let stream = remotestreamREF.current.get(Data.userId)
+
+
+                if (stream) {
+                    stream.getTracks().forEach((track) => track.stop())
+                    remotestreamREF.current.delete(Data.userId)
+                }
+
+
+                setRemoteStreams(prev => prev.filter(user => user.userId !== Data.userId))
+            }
 
 
             if (Data.type === "transportConnected") {
@@ -338,7 +388,7 @@ export default function MeetingVideo() {
             ))}
 
             <Options socket={websocketREF.current} locationParamas={Location} meetingCode={meeting_code} remoteStreamHandler={setRemoteStreams} MuteHandler={setMuteAll} muteAllValue={muteAll} />
-
+            <VideoQualityOptions socket={websocketREF.current}  meetingCode={meeting_code} />
         </div>
     )
 }

@@ -132,6 +132,10 @@ export default function setupWebsocketServer(server) {
                             paused: true
                         });
 
+                        await consumer.setPreferredLayers({ spatialLayer: 0, temporalLayer: 0 })
+
+
+
                         consumer.on("producerpause", () => {
                             console.log("Producer paused");
                         });
@@ -181,6 +185,8 @@ export default function setupWebsocketServer(server) {
                             rtpCapabilities: user.deviceCap,
                             paused: true
                         });
+
+                        await myConsumer.setPreferredLayers({ spatialLayer: 0, temporalLayer: 0 })
 
                         user.consumers.set(myConsumer.id, {
                             consumer: myConsumer,
@@ -240,23 +246,23 @@ export default function setupWebsocketServer(server) {
                 if (!User) { return }
 
 
-                        for (const [producerId, producer] of User.producers) {
+                for (const [producerId, producer] of User.producers) {
 
-                            
-                            if (producer.kind !== "audio") continue;
 
-                            if (producer.paused === true) {
-                                console.log("unmute")
-                                await producer.resume();
-                            } else {
-                                console.log("mute")
-                                await producer.pause();
-                            }
-                        }
+                    if (producer.kind !== "audio") continue;
+
+                    if (producer.paused === true) {
+                        console.log("unmute")
+                        await producer.resume();
+                    } else {
+                        console.log("mute")
+                        await producer.pause();
+                    }
+                }
             }
 
 
-            
+
             if (Data.type == "muteMyProducersVideo") {
 
                 const ExistingMeeting = Meetings.has(Data.meeting_code)
@@ -270,19 +276,100 @@ export default function setupWebsocketServer(server) {
                 if (!User) { return }
 
 
+                for (const [producerId, producer] of User.producers) {
+
+
+                    if (producer.kind !== "video") continue;
+
+                    if (producer.paused === true) {
+                        console.log("unmute")
+                        await producer.resume();
+                    } else {
+                        console.log("mute")
+                        await producer.pause();
+                    }
+                }
+            }
+
+            if (Data.type == "leaveCall") {
+
+                const ExistingMeeting = Meetings.has(Data.meeting_code)
+
+                if (!ExistingMeeting) { return }
+
+
+                const User = Meetings.get(Data.meeting_code).Users.find(user => user["socket"] === ws)
+                const otherUsers = Meetings.get(Data.meeting_code).Users.filter(user => user["socket"] !== ws)
+
+                if (!User) { return }
+
+                for (const user of otherUsers) {
+                    for (const [consumerId, consumer] of user.consumers) {
+
+
+
                         for (const [producerId, producer] of User.producers) {
 
-                            
-                            if (producer.kind !== "video") continue;
+                            if (consumer.consumer.producerId !== producer.id) continue
+                            consumer.consumer.close()
+                            user.consumers.delete(consumerId)
 
-                            if (producer.paused === true) {
-                                console.log("unmute")
-                                await producer.resume();
-                            } else {
-                                console.log("mute")
-                                await producer.pause();
-                            }
+
+                            user.socket.send(JSON.stringify({
+                                type: "onUserLeave",
+                                userId: User.user_id
+                            }));
                         }
+
+                    }
+
+                }
+
+
+                const DeleteIndex = Meetings.get(Data.meeting_code).Users.findIndex(user => user["socket"] === ws)
+
+                Meetings.get(Data.meeting_code).Users.splice(DeleteIndex, 1)
+
+
+
+
+
+
+            }
+
+
+            if (Data.type == "ChangeVideoQuality") {
+
+                const layers = {
+                    Low: { spatialLayer: 0, temporalLayer: 0 },
+                    Medium: { spatialLayer: 1, temporalLayer: 1 },
+                    High: { spatialLayer: 2, temporalLayer: 2 },
+                }
+
+
+                const ExistingMeeting = Meetings.has(Data.meetingCode)
+
+                if (!ExistingMeeting) { return }
+
+
+                const User = Meetings.get(Data.meetingCode).Users.find(user => user["socket"] === ws)
+
+                if (!User) { return }
+
+                console.log(Data.quality)
+                for (const [consumerId, consumer] of User.consumers) {
+
+                    if (consumer.consumer.kind !== "video") { continue }
+
+
+                    await consumer.consumer.setPreferredLayers(layers[Data.quality])
+
+
+
+                }
+
+
+
             }
 
         })
